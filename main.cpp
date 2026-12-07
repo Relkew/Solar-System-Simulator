@@ -1,10 +1,12 @@
 #include <SFML/Graphics.hpp>
 
 #include <algorithm>
+#include <filesystem>
+#include <format>
 #include <iostream>
 #include <optional>
+#include <string>
 #include <vector>
-#include <format>
 
 #include "Solar_System.h"
 
@@ -78,6 +80,7 @@ int main()
     sf::RenderWindow window(sf::VideoMode({WINDOW_SIZE, WINDOW_SIZE}), "Sun / Earth / Jupiter");
     window.setFramerateLimit(60);
 
+    // Font for labels (macOS system fonts)
     sf::Font font;
     const char* font_paths[] = {
         "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -96,8 +99,13 @@ int main()
     int  steps_per_frame = 5;   // dt = 0.01 yr per step
     bool paused = false;
 
+    // GIF recording: press G to toggle, frames are saved to ./frames
+    bool recording = false;
+    int  frame_count = 0;
+    std::filesystem::create_directories("frames");
+
     std::cout << "Panels: Jupiter x1 (top-left), x10 (top-right), x100 (bottom-left), x1000 (bottom-right)\n"
-                 "Controls: Space = pause, Up/Down = speed, R = reset, Esc = quit\n";
+                 "Controls: Space = pause, Up/Down = speed, R = reset, G = record frames, Esc = quit\n";
 
     while (window.isOpen())
     {
@@ -115,6 +123,10 @@ int main()
                     case sf::Keyboard::Key::Space:  paused = !paused; break;
                     case sf::Keyboard::Key::Up:     steps_per_frame = std::min(steps_per_frame * 2, 640); break;
                     case sf::Keyboard::Key::Down:   steps_per_frame = std::max(steps_per_frame / 2, 1); break;
+                    case sf::Keyboard::Key::G:
+                        recording = !recording;
+                        std::cout << (recording ? "Recording...\n" : "Stopped.\n");
+                        break;
                     case sf::Keyboard::Key::R:
                         for (int i = 0; i < 4; i++)
                         {
@@ -146,7 +158,7 @@ int main()
             if (!panel.jupiter_trail.empty())
                 window.draw(panel.jupiter_trail.data(), panel.jupiter_trail.size(), sf::PrimitiveType::LineStrip);
 
-            draw_body(window, {0.f, 0.f}, 0.18f, sf::Color(255, 220, 80));                       // Sun
+            draw_body(window, {0.f, 0.f}, 0.18f, sf::Color(255, 220, 80));                               // Sun
             draw_body(window, to_world(panel.system.get_Earth_pos()),   0.08f, sf::Color(80, 160, 255)); // Earth
             draw_body(window, to_world(panel.system.get_Jupiter_pos()), 0.14f, sf::Color(230, 170, 90)); // Jupiter
         }
@@ -162,6 +174,7 @@ int main()
         window.draw(vline);
         window.draw(hline);
 
+        // Labels and simulated-time readout
         if (have_font)
         {
             const float half = WINDOW_SIZE / 2.f;
@@ -173,7 +186,6 @@ int main()
                 window.draw(label);
             }
 
-            // Simulated time readout (bottom-left of the window)
             sf::Text clock(font, std::format("t = {:.1f} yr", panels[0].system.get_time()), 18);
             clock.setFillColor(sf::Color(160, 160, 175));
             clock.setPosition({10.f, WINDOW_SIZE - 30.f});
@@ -181,6 +193,13 @@ int main()
         }
 
         window.display();
+
+        if (recording)
+        {
+            sf::Texture capture(window.getSize());
+            capture.update(window);
+            capture.copyToImage().saveToFile(std::format("frames/frame_{:04d}.png", frame_count++));
+        }
     }
 
     return 0;
